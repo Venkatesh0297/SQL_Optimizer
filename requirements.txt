@@ -1,0 +1,12 @@
+anthropic[bedrock]>=0.116.0
+boto3>=1.34.0
+snowflake-connector-python>=3.12.0
+python-dotenv>=1.0.0
+sqlglot>=25.0.0
+
+# Dev / test
+pytest>=8.0.0
+pytest-mock>=3.14.0
+
+# Orchestration (install on the Airflow host, not in Lambda)
+# apache-airflow>=2.9.0

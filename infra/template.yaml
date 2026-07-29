@@ -1,0 +1,85 @@
+# AWS SAM template: S3 landing bucket + the four pipeline Lambdas.
+# Deploy:  sam build && sam deploy --guided
+AWSTemplateFormatVersion: '2010-09-09'
+Transform: AWS::Serverless-2016-10-31
+Description: AI-powered SQL Optimizer for Snowflake
+
+Parameters:
+  BucketName:
+    Type: String
+    Default: my-company-sql-optimizer
+  SnowflakeSecretArn:
+    Type: String
+    Description: Secrets Manager ARN holding Snowflake credentials
+
+Globals:
+  Function:
+    Runtime: python3.12
+    MemorySize: 512
+    Architectures: [arm64]
+    CodeUri: ../
+    Environment:
+      Variables:
+        S3_BUCKET: !Ref BucketName
+        S3_PREFIX: sql-optimizer
+        BEDROCK_MODEL_ID: anthropic.claude-opus-4-8
+        SNOWFLAKE_SECRET_ARN: !Ref SnowflakeSecretArn
+
+Resources:
+  LandingBucket:
+    Type: AWS::S3::Bucket
+    Properties:
+      BucketName: !Ref BucketName
+      LifecycleConfiguration:
+        Rules:
+          - Id: ExpireOldRuns
+            Status: Enabled
+            ExpirationInDays: 90
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+
+  ExtractFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      FunctionName: sql-optimizer-extract
+      Handler: lambdas/extract_handler.handler
+      Timeout: 300
+      Policies:
+        - S3CrudPolicy: {BucketName: !Ref BucketName}
+        - AWSSecretsManagerGetSecretValuePolicy: {SecretArn: !Ref SnowflakeSecretArn}
+
+  AnalyzeFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      FunctionName: sql-optimizer-analyze
+      Handler: lambdas/analyze_handler.handler
+      Timeout: 900
+      Policies:
+        - S3CrudPolicy: {BucketName: !Ref BucketName}
+        - Statement:
+            - Effect: Allow
+              Action: [bedrock:InvokeModel, bedrock:InvokeModelWithResponseStream]
+              Resource: '*'
+
+  TestFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      FunctionName: sql-optimizer-test
+      Handler: lambdas/test_handler.handler
+      Timeout: 900
+      Policies:
+        - S3CrudPolicy: {BucketName: !Ref BucketName}
+        - AWSSecretsManagerGetSecretValuePolicy: {SecretArn: !Ref SnowflakeSecretArn}
+
+  TrackFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      FunctionName: sql-optimizer-track
+      Handler: lambdas/track_handler.handler
+      Timeout: 300
+      Policies:
+        - S3CrudPolicy: {BucketName: !Ref BucketName}
+        - AWSSecretsManagerGetSecretValuePolicy: {SecretArn: !Ref SnowflakeSecretArn}
